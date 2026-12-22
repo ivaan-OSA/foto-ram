@@ -1,0 +1,27 @@
+# Foto ram
+
+Android aplikacija (8.0 i noviji) koja prikazuje slike preko celog ekrana. Slika se nikad ne seče.
+
+- **Redosled:** nasumično, od starijih, od novijih, najmanje puta prikazane
+- **Prikaz:** fade sa zamućenom pozadinom ili polaroid koji pada na crnu podlogu
+- **Podaci:** vreme i mesto slikanja iz same slike; naziv mesta daje Android i za to treba internet
+- **Izvori:** galerija, Google Photos, Google Drive, Dropbox, OneDrive, mrežni folderi (SMB2/SMB3)
+- **Trajanje:** 10, 20 ili 30 sekundi
+- **Upravljanje:** dodir otvara podešavanja, prevlačenje ulevo/udesno daje sledeću/prethodnu sliku
+
+Slike iz Google Photos, Drive, Dropbox i OneDrive se biraju ručno i kopiraju u aplikaciju (do 2560 px).
+Galerija i mrežni folderi se sami osvežavaju na 15 minuta. Lozinke za mrežu se čuvaju šifrovane na uređaju.
+
+## Preuzimanje
+
+Gotov APK je u odeljku **Releases**, desno na stranici repozitorijuma.
+
+## Pravljenje APK-a
+
+Otvori folder u Android Studio ili pokreni `gradle assembleRelease`.
+Ključ za potpisivanje (`keystore/app.keystore`) namerno nije u repozitorijumu. Čuvaj ga: bez njega nova
+verzija ne može da se instalira preko postojeće. Lozinka ključa se zadaje sa `-Pfotoram.password=...`.
+
+## Fontovi
+
+Caveat (rukopis) i Montserrat, licenca SIL OFL, tekst je u `app/src/main/assets/fonts/`.

@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Ključ se ne čuva na GitHub-u. Bez njega se APK potpisuje probnim ključem.
+def keyFile = file('../keystore/app.keystore')
+
+android {
+    namespace 'rs.foto.ram'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'rs.foto.ram'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile keyFile
+            storePassword providers.gradleProperty('fotoram.password').getOrElse('')
+            keyAlias 'fotoram'
+            keyPassword providers.gradleProperty('fotoram.password').getOrElse('')
+        }
+    }
+    buildTypes {
+        release { signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug }
+        debug { signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging {
+        resources { excludes += ['META-INF/**', 'org/bouncycastle/pqc/**', 'org/bouncycastle/x509/*.properties'] }
+    }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all { maxHeapSize = '3g' }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.exifinterface:exifinterface:1.3.7'
+    implementation 'com.hierynomus:smbj:0.14.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
