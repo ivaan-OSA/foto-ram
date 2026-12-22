@@ -14,7 +14,7 @@ Galerija i mrežni folderi se sami osvežavaju na 15 minuta. Lozinke za mrežu s
 
 ## Preuzimanje
 
-Gotov APK je u odeljku **Releases**, desno na stranici repozitorijuma.
+Gotov APK: [apk/Foto-ram-1.0.apk](apk/Foto-ram-1.0.apk), pa dugme za preuzimanje (Download raw file).
 
 ## Pravljenje APK-a
 
