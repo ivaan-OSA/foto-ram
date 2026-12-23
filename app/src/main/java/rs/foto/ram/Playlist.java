@@ -76,6 +76,11 @@ final class Playlist {
         return pos >= 0 && pos < history.size() ? history.get(pos) : null;
     }
 
+    boolean isCurrentListed() {
+        Item i = current();
+        return i != null && byKey.containsKey(i.key);
+    }
+
     /** Slika koja je sledeća na redu (ne pomera se). */
     Item peekNext() {
         if (pos + 1 >= history.size()) {

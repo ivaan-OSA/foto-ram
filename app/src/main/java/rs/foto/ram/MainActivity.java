@@ -17,6 +17,7 @@ import android.view.WindowManager;
 import androidx.exifinterface.media.ExifInterface;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ExecutionException;
@@ -39,10 +40,8 @@ public final class MainActivity extends Activity {
 
     private boolean active, scanning, scanAgain, asked;
     private volatile int request;        // broj poslednjeg zahteva; stariji rezultati se odbacuju
-    private int failures;
     private Slide ready;        // unapred učitana sledeća slika
     private boolean loading, showing;
-    private String scanError;
 
     private final Runnable advance = () -> go(true);
     private final Runnable rescan = this::scan;
@@ -55,6 +54,7 @@ public final class MainActivity extends Activity {
         loader = Executors.newSingleThreadExecutor();
         scanner = Executors.newSingleThreadExecutor();
         geocoder = Executors.newSingleThreadExecutor();
+        scanner.execute(() -> Sources.removeOldCopies(this));
         view = new SlideView(this);
         view.setFocusable(true);
         view.setOnTouchListener(new Touch());
@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
         active = true;
         playlist.setOrder(prefs.order());
         view.setStyle(prefs.style());
-        if (prefs.enabled(Sources.GALLERY) && !Sources.canReadGallery(this) && !asked) {
+        if (!Sources.canReadGallery(this) && !asked) {
             asked = true;
             requestPermissions(Sources.galleryPermissions(), 1);
         }
@@ -116,7 +116,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    // ---- izvori ----
+    // ---- spisak slika ----
 
     private void scan() {
         main.removeCallbacks(rescan);
@@ -127,33 +127,34 @@ public final class MainActivity extends Activity {
         scanning = true;
         scanAgain = false;
         scanner.execute(() -> {
-            String error = null;
+            List<Item> items = new ArrayList<>();
             try {
-                error = Sources.scan(this, (items, finished) -> post(() -> onItems(items, finished)));
+                items = Sources.scan(this);
             } catch (RuntimeException e) {
-                error = "Izvori ne mogu da se pročitaju";
+                android.util.Log.w("FotoRam", "Galerija nije pročitana", e);
             }
-            String result = error;
+            List<Item> result = items;
             post(() -> {
                 scanning = false;
-                scanError = result;
                 if (!active) return;
                 if (scanAgain) {
                     scan();
                     return;
                 }
-                if (playlist.size() == 0) showEmpty();
-                main.postDelayed(rescan, playlist.size() == 0 ? 30000 : RESCAN_MS);
+                onItems(result);
+                main.postDelayed(rescan, result.isEmpty() ? 30000 : RESCAN_MS);
             });
         });
     }
 
-    private void onItems(List<Item> items, boolean finished) {
-        // dok se mreža čita, ne izbacuj slike koje se već prikazuju
-        if (!finished && items.size() < playlist.size()) return;
+    private void onItems(List<Item> items) {
         playlist.setItems(items);
+        if (items.isEmpty()) {
+            showEmpty();
+            return;
+        }
         int order = prefs.order();
-        if (finished && (order == Playlist.OLDEST || order == Playlist.NEWEST)) {
+        if (order == Playlist.OLDEST || order == Playlist.NEWEST) {
             scanner.execute(() -> {
                 if (Sources.indexTimes(this, items)) post(() -> {
                     playlist.dropFuture();
@@ -161,8 +162,8 @@ public final class MainActivity extends Activity {
                 });
             });
         }
-        if (!active || items.isEmpty()) return;
-        if (playlist.current() == null || !showing) go(true);
+        // slika iz foldera koji više nije izabran odmah se sklanja
+        if (!showing || !playlist.isCurrentListed()) go(true);
         else preload();
     }
 
@@ -173,11 +174,10 @@ public final class MainActivity extends Activity {
         ready = null;
         main.removeCallbacks(advance);
         view.clear();
-        String text = "Nema slika za prikaz.\nDodirni ekran i izaberi izvor.";
-        if (prefs.enabled(Sources.GALLERY) && !Sources.canReadGallery(this)) {
-            text = "Nema dozvole za slike na uređaju.\nDodirni ekran i izaberi izvor.";
+        String text = "Nema slika u izabranim folderima.\nDodirni ekran i izaberi folder.";
+        if (!Sources.canReadGallery(this)) {
+            text = "Nema dozvole za slike na uređaju.\nDodirni ekran da je daš.";
         }
-        if (scanError != null) text = scanError + "\n" + text;
         view.setMessage(text);
     }
 
@@ -217,21 +217,17 @@ public final class MainActivity extends Activity {
         loader.execute(() -> {
             if (id != request) return;
             Slide s = null;
-            boolean offline = false;
             try {
                 s = prepare(item);
-            } catch (Offline e) {
-                offline = true;
             } catch (Exception | OutOfMemoryError e) {
                 android.util.Log.w("FotoRam", "Slika nije otvorena: " + item.key, e);
             }
             Slide result = s;
-            boolean noNetwork = offline;
             post(() -> {
                 if (id != request || !active) return;
                 loading = false;
                 if (result == null) {
-                    onFailed(item, noNetwork, showNow, forward);
+                    onFailed(item, showNow, forward);
                 } else if (showNow) {
                     show(result);
                 } else {
@@ -241,19 +237,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void onFailed(Item item, boolean offline, boolean showNow, boolean forward) {
-        if (offline) {
-            // mreža je pala: tekuća slika ostaje, a za to vreme se probaju slike iz drugih izvora
-            if (!showNow) return;
-            if (++failures < 3) {
-                go(forward);
-            } else {
-                failures = 0;
-                if (!showing) view.setMessage("Mrežni folder ne odgovara.\nPokušavam ponovo…");
-                main.postDelayed(advance, 15000);
-            }
-            return;
-        }
+    private void onFailed(Item item, boolean showNow, boolean forward) {
         playlist.remove(item);
         if (playlist.size() == 0) {
             showEmpty();
@@ -267,7 +251,6 @@ public final class MainActivity extends Activity {
     }
 
     private void show(Slide s) {
-        failures = 0;
         showing = true;
         s.item.shown++;
         String key = s.item.key;
@@ -290,13 +273,7 @@ public final class MainActivity extends Activity {
     /** Učitaj sliku, vreme i mesto (radi u pozadini). */
     private Slide prepare(Item item) throws Exception {
         Store store = Store.get(this);
-        File f;
-        try {
-            f = Images.fetch(this, item);
-        } catch (Exception e) {
-            if (item.kind == Item.SMB) throw new Offline(e);
-            throw e;
-        }
+        File f = Images.fetch(this, item);
         Bitmap image;
         Store.Meta m;
         try {
@@ -304,9 +281,8 @@ public final class MainActivity extends Activity {
             getWindowManager().getDefaultDisplay().getRealMetrics(d);
             image = Images.decode(f, Math.min(3200, Math.max(d.widthPixels, d.heightPixels)));
             m = store.meta(item.key);
-            // galerija se čita ponovo dok nema mesta, jer dozvola za lokaciju može da stigne kasnije
-            boolean read = item.kind == Item.GALLERY ? !m.hasLocation() : item.kind == Item.SMB && !m.indexed;
-            if (read) {
+            // čita se ponovo dok nema mesta, jer dozvola za lokaciju može da stigne kasnije
+            if (!m.hasLocation()) {
                 Images.Info i = new Images.Info();
                 try {
                     i = Images.info(new ExifInterface(f.getPath()));
@@ -317,7 +293,7 @@ public final class MainActivity extends Activity {
                 m = store.meta(item.key);
             }
         } finally {
-            if (item.kind == Item.GALLERY) f.delete();
+            f.delete();
         }
         if (m.taken != 0) item.taken = m.taken;
         String place = m.place;
@@ -328,12 +304,6 @@ public final class MainActivity extends Activity {
         float angle = (2 + rnd.nextFloat() * 5) * (rnd.nextBoolean() ? 1 : -1);
         return new Slide(item, image, Images.blur(image), Images.formatTime(item.taken), place == null ? "" : place,
                 angle, rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1);
-    }
-
-    private static final class Offline extends Exception {
-        Offline(Throwable cause) {
-            super(cause);
-        }
     }
 
     /** Traženje mesta ne sme da zadrži sliku duže od 4 sekunde. */

@@ -6,14 +6,22 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
+import android.content.ContentProvider;
+import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.ProviderInfo;
+import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
+import android.net.Uri;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
@@ -32,7 +40,13 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(RobolectricTestRunner.class)
@@ -67,7 +81,7 @@ public class ScreensTest {
 
     private static Slide slide(int w, int h, String time, String place, float angle, float rx, float ry) {
         Bitmap b = photo(w, h);
-        return new Slide(new Item("t", Item.FILE, "", 0, 0, 0), b, Images.blur(b), time, place, angle, rx, ry);
+        return new Slide(new Item("t", "", 0, 0), b, Images.blur(b), time, place, angle, rx, ry);
     }
 
     private Bitmap render(View v, int w, int h, String name) throws Exception {
@@ -136,19 +150,15 @@ public class ScreensTest {
     @Test
     public void slideshowRuns() throws Exception {
         Store store = Store.get(app);
-        for (int i = 0; i < 3; i++) {
-            File f = new File(app.getFilesDir(), "s" + i + ".jpg");
-            try (FileOutputStream o = new FileOutputStream(f)) {
-                photo(400 + i, 300).compress(Bitmap.CompressFormat.JPEG, 90, o);
-            }
-            store.addPick("drive:" + i, Sources.DRIVE, f.getPath());
-            store.saveInfo("drive:" + i, Images.parseTime("202" + i + ":08:14 18:32:00"), Double.NaN, Double.NaN);
-        }
-        // pokvarena slika se preskače
+        Gallery g = gallery();
+        for (int i = 0; i < 3; i++) g.add(i + 1, "cam", "Camera", "DCIM/Camera/", photoFile("s" + i, "202" + i + ":08:14 18:32:00"));
+        // pokvarena slika se preskače, a slika iz drugog foldera se ne prikazuje
         File bad = new File(app.getFilesDir(), "bad.jpg");
         try (FileOutputStream o = new FileOutputStream(bad)) { o.write(1); }
-        store.addPick("drive:bad", Sources.DRIVE, bad.getPath());
-        store.saveInfo("drive:bad", Images.parseTime("2020:12:01 10:00:00"), Double.NaN, Double.NaN);
+        g.add(4, "cam", "Camera", "DCIM/Camera/", bad);
+        store.saveInfo("g:4", Images.parseTime("2020:12:01 10:00:00"), Double.NaN, Double.NaN);
+        g.add(5, "viber", "Viber", "Pictures/Viber/", photoFile("v", "2019:01:01 10:00:00"));
+        Sources.indexTimes(app, Sources.scan(app));
         new Prefs(app).set("order", Playlist.OLDEST);
 
         ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
@@ -164,7 +174,7 @@ public class ScreensTest {
         idleUntil(() -> "14. avgust 2022. 18:32".contentEquals(v.getContentDescription()));
         swipe(v, 400);
         idleUntil(() -> "14. avgust 2021. 18:32".contentEquals(v.getContentDescription()));
-        idleUntil(() -> store.meta("drive:1").shown == 2);
+        idleUntil(() -> store.meta("g:2").shown == 2);
         swipe(v, 2);
         Intent i = Shadows.shadowOf(c.get()).getNextStartedActivity();
         assertNotNull(i);
@@ -187,21 +197,101 @@ public class ScreensTest {
         assertEquals("14. avgust 2024. 18:32", Images.formatTime(i.taken));
         assertEquals(43.62, i.lat, .001);
         assertTrue(Sources.isCamera("DCIM/Camera/") && !Sources.isCamera("DCIM/Screenshots/") && !Sources.isCamera("Pictures/Viber/"));
-        assertEquals("nas|Slike|Leto\\2024", key(SettingsActivity.parse("\\\\nas\\Slike\\Leto\\2024", "")));
-        assertEquals("192.168.1.10|Slike|", key(SettingsActivity.parse("192.168.1.10", "Slike")));
-        assertEquals("nas|Slike|Leto", key(SettingsActivity.parse("smb://nas/", "/Slike/Leto/")));
     }
 
-    private static String key(Smb.Folder f) {
-        return f.host + "|" + f.share + "|" + f.path;
+    /** Podrazumevano se vidi samo kamera; ostalo tek kad se izabere. */
+    @Test
+    public void onlyChosenFolders() throws Exception {
+        Gallery g = gallery();
+        File f = photoFile("x", "2021:01:01 10:00:00");
+        g.add(1, "cam", "Camera", "DCIM/Camera/", f);
+        g.add(2, "shot", "Screenshots", "DCIM/Screenshots/", f);
+        g.add(3, "viber", "Viber", "Pictures/Viber/", f);
+        assertEquals("g:1", keys());
+        Prefs p = new Prefs(app);
+        p.setFolders(new HashSet<>(Arrays.asList("viber")));
+        assertEquals("g:3", keys());
+        p.setFolders(new HashSet<>(Arrays.asList("viber", Prefs.CAMERA)));
+        assertEquals("g:1 g:3", keys());
+        p.setFolders(new HashSet<>());
+        assertEquals("g:1", keys());
+        List<Sources.Folder> other = Sources.otherFolders(app);
+        assertEquals(2, other.size());
+        assertEquals("Pictures/Viber/", other.get(1).path);
+    }
+
+    private String keys() {
+        StringBuilder b = new StringBuilder();
+        for (Item i : Sources.scan(app)) b.append(i.key).append(' ');
+        return b.toString().trim();
+    }
+
+    private File photoFile(String name, String taken) throws Exception {
+        File f = new File(app.getFilesDir(), name + ".jpg");
+        try (FileOutputStream o = new FileOutputStream(f)) {
+            photo(400, 300).compress(Bitmap.CompressFormat.JPEG, 90, o);
+        }
+        ExifInterface e = new ExifInterface(f.getPath());
+        e.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, taken);
+        e.saveAttributes();
+        return f;
+    }
+
+    private Gallery gallery() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Sources.galleryPermissions());
+        ProviderInfo info = new ProviderInfo();
+        info.authority = "media";
+        info.grantUriPermissions = true;
+        return Robolectric.buildContentProvider(Gallery.class).create(info).get();
+    }
+
+    /** Mala zamena za Android galeriju. */
+    public static class Gallery extends ContentProvider {
+        private final Map<Long, String[]> rows = new LinkedHashMap<>();
+
+        void add(long id, String bucket, String name, String path, File file) {
+            rows.put(id, new String[]{String.valueOf(id), bucket, name, path, file.getPath()});
+        }
+
+        @Override
+        public Cursor query(Uri uri, String[] cols, String where, String[] args, String sort) {
+            MatrixCursor c = new MatrixCursor(cols);
+            for (String[] r : rows.values()) {
+                Object[] v = new Object[cols.length];
+                for (int i = 0; i < cols.length; i++) {
+                    switch (cols[i]) {
+                        case "_id": v[i] = r[0]; break;
+                        case "bucket_id": v[i] = r[1]; break;
+                        case "bucket_display_name": v[i] = r[2]; break;
+                        case "relative_path": v[i] = r[3]; break;
+                        case "datetaken": v[i] = null; break;
+                        default: v[i] = 1000;
+                    }
+                }
+                c.addRow(v);
+            }
+            return c;
+        }
+
+        @Override
+        public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+            return ParcelFileDescriptor.open(new File(rows.get(ContentUris.parseId(uri))[4]), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+
+        @Override public boolean onCreate() { return true; }
+        @Override public String getType(Uri uri) { return "image/jpeg"; }
+        @Override public Uri insert(Uri uri, ContentValues v) { return null; }
+        @Override public int delete(Uri uri, String w, String[] a) { return 0; }
+        @Override public int update(Uri uri, ContentValues v, String w, String[] a) { return 0; }
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1500dp-port-xhdpi")
+    @Config(qualifiers = "w411dp-h1100dp-port-xhdpi")
     public void settingsScreen() throws Exception {
+        gallery().add(1, "viber", "Viber", "Pictures/Viber/", photoFile("x", "2021:01:01 10:00:00"));
         SettingsActivity a = Robolectric.buildActivity(SettingsActivity.class).setup().get();
         View root = a.findViewById(android.R.id.content);
         root.setBackgroundColor(0xFF14161A);
-        render(root, 822, 3000, "podesavanja");
+        render(root, 822, 2200, "podesavanja");
     }
 }

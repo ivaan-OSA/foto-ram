@@ -20,11 +20,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.security.MessageDigest;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +29,6 @@ import java.util.Locale;
 /** Otvaranje slike, čitanje vremena i mesta slikanja i zamućena pozadina. */
 final class Images {
     static final Locale SR = Locale.forLanguageTag("sr-Latn-RS");
-    private static final long CACHE_LIMIT = 500L << 20;
 
     static final class Info {
         long taken;
@@ -43,39 +39,16 @@ final class Images {
 
     // ---- fajl ----
 
-    /** Slika kao lokalni fajl. Slike sa mreže ostaju u kešu do 500 MB. */
+    /** Privremena kopija slike, iz koje se čitaju i slika i podaci o njoj. */
     static File fetch(Context c, Item item) throws IOException {
-        if (item.kind == Item.FILE) return new File(item.location);
-        File dir = new File(c.getCacheDir(), "slike");
-        dir.mkdirs();
-        if (item.kind == Item.GALLERY) {
-            File f = File.createTempFile("slika", ".tmp", c.getCacheDir());
-            try {
-                copy(openOriginal(c, Uri.parse(item.location)), f);
-            } catch (IOException | RuntimeException e) {
-                f.delete();
-                throw e;
-            }
+        File f = File.createTempFile("slika", ".tmp", c.getCacheDir());
+        try {
+            copy(openOriginal(c, Uri.parse(item.uri)), f);
             return f;
-        }
-        File f = new File(dir, hash(item.key + "|" + item.modified));
-        if (f.length() > 0) {
-            f.setLastModified(System.currentTimeMillis());
-            return f;
-        }
-        Smb.Folder folder = null;
-        for (Smb.Folder x : Store.get(c).smbFolders()) if (x.id == item.folderId) folder = x;
-        if (folder == null) throw new IOException("Mrežni folder je uklonjen");
-        File part = File.createTempFile("slika", ".tmp", c.getCacheDir());
-        try (Smb smb = new Smb(folder); OutputStream out = new FileOutputStream(part)) {
-            smb.copy(item.location, out);
         } catch (IOException | RuntimeException e) {
-            part.delete();
+            f.delete();
             throw e;
         }
-        if (!part.renameTo(f)) throw new IOException("Nema mesta za keš");
-        trim(dir);
-        return f;
     }
 
     static InputStream openOriginal(Context c, Uri uri) throws IOException {
@@ -98,33 +71,6 @@ final class Images {
             byte[] buf = new byte[1 << 16];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        }
-    }
-
-    private static void trim(File dir) {
-        File[] files = dir.listFiles();
-        if (files == null) return;
-        List<File> list = new ArrayList<>();
-        long total = 0;
-        for (File f : files) {
-            list.add(f);
-            total += f.length();
-        }
-        Collections.sort(list, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
-        for (int i = 0; i < list.size() - 1 && total > CACHE_LIMIT; i++) {
-            total -= list.get(i).length();
-            list.get(i).delete();
-        }
-    }
-
-    static String hash(String s) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes("UTF-8"));
-            StringBuilder b = new StringBuilder();
-            for (byte x : d) b.append(String.format("%02x", x));
-            return b.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
         }
     }
 

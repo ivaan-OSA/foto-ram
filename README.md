@@ -4,7 +4,7 @@ Android aplikacija (8.0 i noviji) koja prikazuje slike preko celog ekrana. Slika
 
 ## Preuzimanje
 
-**[Preuzmi Foto ram 1.0 (APK)](https://github.com/ivaan-OSA/foto-ram/raw/main/apk/Foto-ram-1.0.apk)**
+**[Preuzmi Foto ram 1.1 (APK)](https://github.com/ivaan-OSA/foto-ram/raw/main/apk/Foto-ram.apk)**
 
 Otvori link na telefonu ili tabletu, pa preuzeti fajl. Ako Android pita, dozvoli instalaciju iz tog pregledača.
 
@@ -13,12 +13,12 @@ Otvori link na telefonu ili tabletu, pa preuzeti fajl. Ako Android pita, dozvoli
 - **Redosled:** nasumično, od starijih, od novijih, najmanje puta prikazane
 - **Prikaz:** fade sa zamućenom pozadinom ili polaroid koji pada na crnu podlogu
 - **Podaci:** vreme i mesto slikanja iz same slike; naziv mesta daje Android i za to treba internet
-- **Izvori:** galerija, Google Photos, Google Drive, Dropbox, OneDrive, mrežni folderi (SMB2/SMB3)
+- **Slike:** samo sa uređaja; podrazumevano folder kamere, a po želji i drugi folderi koje izabereš
 - **Trajanje:** 10, 20 ili 30 sekundi
 - **Upravljanje:** dodir otvara podešavanja, prevlačenje ulevo/udesno daje sledeću/prethodnu sliku
 
-Slike iz Google Photos, Drive, Dropbox i OneDrive se biraju ručno i kopiraju u aplikaciju (do 2560 px).
-Galerija i mrežni folderi se sami osvežavaju na 15 minuta. Lozinke za mrežu se čuvaju šifrovane na uređaju.
+Aplikacija nema dozvolu za internet. Naziv mesta traži sam Android, na osnovu koordinata iz slike.
+Nove slike u izabranim folderima se same dodaju.
 
 ## Pravljenje APK-a
 
