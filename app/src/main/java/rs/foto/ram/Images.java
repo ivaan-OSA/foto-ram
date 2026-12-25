@@ -7,8 +7,6 @@ import android.graphics.Canvas;
 import android.graphics.ImageDecoder;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.location.Address;
-import android.location.Geocoder;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -23,7 +21,6 @@ import java.io.OutputStream;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 
 /** Otvaranje slike, čitanje vremena i mesta slikanja i zamućena pozadina. */
@@ -182,27 +179,5 @@ final class Images {
 
     static String formatTime(long taken) {
         return taken == 0 ? "" : new SimpleDateFormat("d. MMMM yyyy. HH:mm", SR).format(new Date(taken));
-    }
-
-    /** Naziv mesta, "" ako mesto nema naziv, null ako trenutno ne može da se sazna (nema interneta). */
-    static String place(Context c, double lat, double lon) {
-        if (!Geocoder.isPresent()) return null;
-        try {
-            List<Address> found = new Geocoder(c, SR).getFromLocation(lat, lon, 1);
-            if (found == null || found.isEmpty()) return "";
-            return placeName(found.get(0));
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
-    }
-
-    static String placeName(Address a) {
-        String town = a.getLocality();
-        if (town == null) town = a.getSubLocality();
-        if (town == null) town = a.getSubAdminArea();
-        if (town == null) town = a.getAdminArea();
-        String country = a.getCountryName();
-        if (town == null) return country == null ? "" : country;
-        return country == null || country.equals(town) ? town : town + ", " + country;
     }
 }

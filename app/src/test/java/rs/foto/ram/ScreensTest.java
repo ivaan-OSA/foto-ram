@@ -19,12 +19,15 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
+import android.location.Address;
 import android.net.Uri;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.exifinterface.media.ExifInterface;
 
@@ -46,6 +49,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -81,7 +85,7 @@ public class ScreensTest {
 
     private static Slide slide(int w, int h, String time, String place, float angle, float rx, float ry) {
         Bitmap b = photo(w, h);
-        return new Slide(new Item("t", "", 0, 0), b, Images.blur(b), time, place, angle, rx, ry);
+        return new Slide(new Item("t", "", 0, 0), b, Images.blur(b), time, new Place(place, Script.toCyrillic(place)), angle, rx, ry);
     }
 
     private Bitmap render(View v, int w, int h, String name) throws Exception {
@@ -109,7 +113,8 @@ public class ScreensTest {
         assertTrue(red(b.getPixel(960 - half + 5, 900)) && red(b.getPixel(960 + half - 5, 900)));
         assertTrue(red(b.getPixel(960, 4)) && red(b.getPixel(960, 1195)));
         assertNotEquals(Color.BLACK, b.getPixel(100, 1000)); // zamućena pozadina, ne crno
-        v.show(slide(320, 200, "3. мај 2019. 09:05", "Ћуприја, Србија", 3, 0, 0));
+        v.setCyrillic(true);
+        v.show(slide(320, 200, "3. maj 2019. 09:05", "Ćuprija, Srbija", 3, 0, 0));
         v.setProgress(1);
         b = render(v, 1200, 1920, "fade-mala-polozena");
         assertTrue(red(b.getPixel(4, 960)) && red(b.getPixel(1195, 960))); // mala slika je povećana
@@ -123,7 +128,8 @@ public class ScreensTest {
         v.setProgress(1);
         Bitmap b = render(v, 1920, 1200, "polaroid-polozena");
         for (int x = 0; x < 1920; x++) assertEquals(Color.BLACK, b.getPixel(x, 0));
-        v.show(slide(900, 1600, "3. мај 2019. 09:05", "Ђурђевац, Хрватска", 5, -.8f, .1f));
+        v.show(slide(900, 1600, "3. maj 2019. 09:05", "Ljubovija, Srbija", 5, -.8f, .1f));
+        v.setCyrillic(true);
         v.setProgress(.35f);
         render(v, 1920, 1200, "polaroid-pad");
         v.setProgress(1);
@@ -183,6 +189,39 @@ public class ScreensTest {
     }
 
     @Test
+    public void scripts() {
+        assertEquals("Подешавања Љубовија Ниш Џеп Ђурђевац Њиве", Script.toCyrillic("Podešavanja Ljubovija Niš Džep Đurđevac Njive"));
+        assertEquals("Ljubovija, LJUBAV, Džep, Srbija", Script.toLatin("Љубовија, ЉУБАВ, Џеп, Србија"));
+        assertEquals("14. август 2024. 18:32", Script.toCyrillic("14. avgust 2024. 18:32"));
+        assertEquals("New York", Script.toCyrillic("New York"));
+    }
+
+    private static Address address(String code, String town, String country) {
+        Address a = new Address(Locale.ROOT);
+        a.setCountryCode(code);
+        a.setLocality(town);
+        a.setCountryName(country);
+        return a;
+    }
+
+    /** Naša mesta prate pismo, a strana ostaju u originalu umesto prevoda. */
+    @Test
+    public void foreignPlacesStayOriginal() throws Exception {
+        Place p = Place.find(l -> address("RS", "Врњачка Бања", "Србија"));
+        assertEquals("Vrnjačka Banja, Srbija|Врњачка Бања, Србија", p.latin + "|" + p.cyrillic);
+        p = Place.find(l -> l.getLanguage().equals("de") ? address("AT", "Wien", "Österreich") : address("AT", "Беч", "Аустрија"));
+        assertEquals("Wien, Österreich|Wien, Österreich", p.latin + "|" + p.cyrillic);
+        p = Place.find(l -> l.getLanguage().equals("hr") ? address("HR", "Zagreb", "Hrvatska") : address("HR", "Загреб", "Хрватска"));
+        assertEquals("Zagreb, Hrvatska|Zagreb, Hrvatska", p.latin + "|" + p.cyrillic);
+        p = Place.find(l -> l.getLanguage().equals("bg") ? address("BG", "София", "България")
+                : l.getLanguage().equals("en") ? address("BG", "Sofia", "Bulgaria") : address("BG", "Софија", "Бугарска"));
+        assertEquals("Sofia, Bulgaria|София, България", p.latin + "|" + p.cyrillic);
+        p = Place.find(l -> l.getLanguage().equals("en") ? address("GR", "Thessaloniki", "Greece") : address("GR", "Солун", "Грчка"));
+        assertEquals("Thessaloniki, Greece|Thessaloniki, Greece", p.latin + "|" + p.cyrillic);
+        assertEquals("", Place.find(l -> null).cyrillic);
+    }
+
+    @Test
     public void readsTimeAndPlaceFromPhoto() throws Exception {
         File f = new File(app.getFilesDir(), "exif.jpg");
         try (FileOutputStream o = new FileOutputStream(f)) {
@@ -197,6 +236,15 @@ public class ScreensTest {
         assertEquals("14. avgust 2024. 18:32", Images.formatTime(i.taken));
         assertEquals(43.62, i.lat, .001);
         assertTrue(Sources.isCamera("DCIM/Camera/") && !Sources.isCamera("DCIM/Screenshots/") && !Sources.isCamera("Pictures/Viber/"));
+    }
+
+    /** Na ćirilici ne sme da ostane nijedan latinični tekst. */
+    private static void assertNoLatin(View v) {
+        if (v instanceof TextView) {
+            String t = ((TextView) v).getText().toString();
+            assertTrue(t, !t.matches("(?s).*[A-Za-zčćžšđČĆŽŠĐ].*"));
+        }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) assertNoLatin(((ViewGroup) v).getChildAt(i));
     }
 
     /** Podrazumevano se vidi samo kamera; ostalo tek kad se izabere. */
@@ -292,6 +340,12 @@ public class ScreensTest {
         SettingsActivity a = Robolectric.buildActivity(SettingsActivity.class).setup().get();
         View root = a.findViewById(android.R.id.content);
         root.setBackgroundColor(0xFF14161A);
-        render(root, 822, 2200, "podesavanja");
+        render(root, 822, 2600, "podesavanja");
+        new Prefs(app).set("script", 1);
+        a = Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        root = a.findViewById(android.R.id.content);
+        root.setBackgroundColor(0xFF14161A);
+        render(root, 822, 2600, "podesavanja-cirilica");
+        assertNoLatin(root);
     }
 }

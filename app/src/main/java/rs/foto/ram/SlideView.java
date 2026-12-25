@@ -27,6 +27,7 @@ final class SlideView extends View {
     private final Rect safe = new Rect(); // delovi koje zaklanja izrez za kameru
 
     private int style = Prefs.FADE;
+    private boolean cyrillic;
     private Slide current, previous;
     private float progress = 1;
     private String message = "";
@@ -48,9 +49,19 @@ final class SlideView extends View {
         endAnimation();
     }
 
+    void setCyrillic(boolean on) {
+        cyrillic = on;
+        if (current != null) describe();
+        invalidate();
+    }
+
+    private void describe() {
+        setContentDescription((current.time(cyrillic) + " " + current.place(cyrillic)).trim());
+    }
+
     void setMessage(String m) {
-        message = m;
-        setContentDescription(m);
+        message = Script.of(cyrillic, m);
+        setContentDescription(message);
         invalidate();
     }
 
@@ -59,7 +70,7 @@ final class SlideView extends View {
         previous = current;
         current = s;
         message = "";
-        setContentDescription((s.time + " " + s.place).trim());
+        describe();
         anim = ValueAnimator.ofFloat(0, 1);
         anim.setDuration(style == Prefs.FADE ? FADE_MS : DROP_MS);
         anim.setInterpolator(new LinearInterpolator());
@@ -147,8 +158,8 @@ final class SlideView extends View {
         float room = boxW() - 2 * pad;
         info.setTextAlign(Paint.Align.LEFT);
         info.setShadowLayer(unit * 0.012f, 0, unit * 0.002f, 0xE6000000);
-        y = infoLine(c, s.time, x, y, unit * 0.048f, room);
-        infoLine(c, s.place, x, y, unit * 0.040f, room);
+        y = infoLine(c, s.time(cyrillic), x, y, unit * 0.048f, room);
+        infoLine(c, s.place(cyrillic), x, y, unit * 0.040f, room);
         info.clearShadowLayer();
     }
 
@@ -215,24 +226,25 @@ final class SlideView extends View {
     }
 
     private void drawCaption(Canvas c, Slide s, float top, Geometry.Polaroid p) {
+        String time = s.time(cyrillic), place = s.place(cyrillic);
         float room = p.w * 0.97f, one = p.bottom * 0.52f;
-        if (s.time.isEmpty() || s.place.isEmpty()) {
-            String t = s.time + s.place;
+        if (time.isEmpty() || place.isEmpty()) {
+            String t = time + place;
             if (t.isEmpty()) return;
             fitText(pen, t, one, room);
             c.drawText(t, 0, middle(top + p.bottom / 2), pen);
             return;
         }
-        String joined = s.time + "  ·  " + s.place;
+        String joined = time + "  ·  " + place;
         pen.setTextSize(one);
         if (pen.measureText(joined) <= room) {
             c.drawText(joined, 0, middle(top + p.bottom / 2), pen);
             return;
         }
-        fitText(pen, s.time, p.bottom * 0.42f, room);
-        c.drawText(s.time, 0, middle(top + p.bottom * 0.29f), pen);
-        fitText(pen, s.place, p.bottom * 0.42f, room);
-        c.drawText(s.place, 0, middle(top + p.bottom * 0.70f), pen);
+        fitText(pen, time, p.bottom * 0.42f, room);
+        c.drawText(time, 0, middle(top + p.bottom * 0.29f), pen);
+        fitText(pen, place, p.bottom * 0.42f, room);
+        c.drawText(place, 0, middle(top + p.bottom * 0.70f), pen);
     }
 
     private float middle(float y) {

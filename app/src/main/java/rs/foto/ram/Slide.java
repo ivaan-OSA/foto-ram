@@ -6,11 +6,12 @@ import android.graphics.Bitmap;
 final class Slide {
     final Item item;
     final Bitmap image, blur;
-    final String time, place;
+    private final String time;
+    private final Place place;
     // nasumičnost polaroida: ugao u stepenima i pomeraj od -1 do 1
     final float angle, rx, ry;
 
-    Slide(Item item, Bitmap image, Bitmap blur, String time, String place, float angle, float rx, float ry) {
+    Slide(Item item, Bitmap image, Bitmap blur, String time, Place place, float angle, float rx, float ry) {
         this.item = item;
         this.image = image;
         this.blur = blur;
@@ -19,5 +20,13 @@ final class Slide {
         this.angle = angle;
         this.rx = rx;
         this.ry = ry;
+    }
+
+    String time(boolean cyrillic) {
+        return Script.of(cyrillic, time);
+    }
+
+    String place(boolean cyrillic) {
+        return place == null ? "" : cyrillic ? place.cyrillic : place.latin;
     }
 }

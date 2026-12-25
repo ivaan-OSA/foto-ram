@@ -68,11 +68,11 @@ public final class SettingsActivity extends Activity {
         page.setPadding(dp(20), dp(12), dp(20), dp(28));
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("Podešavanja", 26, 0xFFFFFFFF);
+        TextView title = text(t("Podešavanja"), 26, 0xFFFFFFFF);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button done = new Button(this);
-        done.setText("Prikaži slike");
+        done.setText(t("Prikaži slike"));
         done.setAllCaps(false);
         done.setTextColor(0xFF1B1B1B);
         done.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.accent)));
@@ -88,15 +88,26 @@ public final class SettingsActivity extends Activity {
                 new int[]{Playlist.RANDOM, Playlist.OLDEST, Playlist.NEWEST, Playlist.LEAST_SHOWN}, prefs.order(), v -> prefs.set("order", v));
 
         section("Način prikaza");
-        choices(new String[]{"Fade, cela slika sa zamućenom pozadinom", "Polaroid koji pada na sto, crna pozadina"},
+        choices(new String[]{"Pretapanje, cela slika sa zamućenom pozadinom", "Polaroid koji pada na sto, crna pozadina"},
                 new int[]{Prefs.FADE, Prefs.POLAROID}, prefs.style(), v -> prefs.set("style", v));
 
         section("Trajanje slike");
         choices(new String[]{"10 sekundi", "20 sekundi", "30 sekundi"}, new int[]{10, 20, 30}, prefs.seconds(), v -> prefs.set("seconds", v));
 
-        TextView help = text("Tokom prikaza: dodir otvara podešavanja, prevlačenje ulevo prikazuje sledeću sliku, a udesno prethodnu.", 14, 0xFF9AA0AA);
+        section("Pismo");
+        choices(new String[]{"Latinica", "Ćirilica"}, new int[]{0, 1}, prefs.cyrillic() ? 1 : 0, v -> {
+            prefs.set("script", v);
+            build();
+        });
+
+        TextView help = text(t("Tokom prikaza: dodir otvara podešavanja, prevlačenje ulevo prikazuje sledeću sliku, a udesno prethodnu."), 14, 0xFF9AA0AA);
         help.setPadding(0, dp(24), 0, 0);
         page.addView(help);
+    }
+
+    /** Tekst aplikacije u izabranom pismu. Nazivi foldera ne prolaze kroz ovo. */
+    private String t(String latin) {
+        return Script.of(prefs.cyrillic(), latin);
     }
 
     private TextView text(String s, float sp, int color) {
@@ -108,7 +119,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void section(String s) {
-        TextView t = text(s, 15, getColor(R.color.accent));
+        TextView t = text(t(s), 15, getColor(R.color.accent));
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setPadding(0, dp(26), 0, dp(8));
         page.addView(t);
@@ -142,7 +153,7 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < names.length; i++) {
             LinearLayout row = row();
             row.setMinimumHeight(dp(52));
-            labels(row, names[i], null);
+            labels(row, t(names[i]), null);
             RadioButton r = new RadioButton(this);
             r.setChecked(values[i] == selected);
             r.setClickable(false);
@@ -150,7 +161,7 @@ public final class SettingsActivity extends Activity {
             row.addView(r);
             all.add(r);
             int value = values[i];
-            row.setContentDescription(names[i]);
+            row.setContentDescription(t(names[i]));
             row.setOnClickListener(v -> {
                 for (RadioButton x : all) x.setChecked(x == r);
                 save.accept(value);
@@ -164,27 +175,27 @@ public final class SettingsActivity extends Activity {
         boolean access = Sources.canReadGallery(this);
         if (!access) {
             LinearLayout row = row();
-            labels(row, "Potrebna je dozvola za slike", "Dodirni da je daš");
+            labels(row, t("Potrebna je dozvola za slike"), t("Dodirni da je daš"));
             row.setOnClickListener(v -> requestPermissions(Sources.galleryPermissions(), PERMISSION));
         }
         boolean camera = prefs.onlyCamera();
         LinearLayout first = row();
-        labels(first, "Kamera", "Podrazumevano: samo slike iz foldera kamere");
+        labels(first, t("Kamera"), t("Podrazumevano: samo slike iz foldera kamere"));
         radio(first, camera);
         first.setOnClickListener(v -> {
             prefs.setFolders(new HashSet<>());
             build();
         });
         LinearLayout second = row();
-        String detail = "Dodirni da izabereš";
+        String detail = t("Dodirni da izabereš");
         if (!camera && access) {
             Set<String> chosen = prefs.folders();
             List<String> names = new ArrayList<>();
-            if (chosen.contains(Prefs.CAMERA)) names.add("Kamera");
+            if (chosen.contains(Prefs.CAMERA)) names.add(t("Kamera"));
             for (Sources.Folder f : Sources.otherFolders(this)) if (chosen.contains(f.id)) names.add(f.name);
             if (!names.isEmpty()) detail = String.join(", ", names);
         }
-        labels(second, "Izabrani folderi", detail);
+        labels(second, t("Izabrani folderi"), detail);
         radio(second, !camera);
         second.setOnClickListener(v -> {
             if (access) chooseFolders();
@@ -220,7 +231,7 @@ public final class SettingsActivity extends Activity {
         String[] ids = new String[folders.size() + 1];
         CharSequence[] names = new CharSequence[ids.length];
         ids[0] = Prefs.CAMERA;
-        names[0] = "Kamera";
+        names[0] = t("Kamera");
         for (int i = 0; i < folders.size(); i++) {
             Sources.Folder f = folders.get(i);
             ids[i + 1] = f.id;
@@ -233,14 +244,14 @@ public final class SettingsActivity extends Activity {
         Set<String> chosen = prefs.folders();
         boolean[] on = new boolean[ids.length];
         for (int i = 0; i < ids.length; i++) on[i] = chosen.contains(ids[i]);
-        new AlertDialog.Builder(this).setTitle("Izaberi foldere")
+        new AlertDialog.Builder(this).setTitle(t("Izaberi foldere"))
                 .setMultiChoiceItems(names, on, (d, i, checked) -> on[i] = checked)
-                .setPositiveButton("Sačuvaj", (d, w) -> {
+                .setPositiveButton(t("Sačuvaj"), (d, w) -> {
                     Set<String> result = new HashSet<>();
                     for (int i = 0; i < ids.length; i++) if (on[i]) result.add(ids[i]);
                     prefs.setFolders(result);
                     build();
                 })
-                .setNegativeButton("Odustani", null).show();
+                .setNegativeButton(t("Odustani"), null).show();
     }
 }

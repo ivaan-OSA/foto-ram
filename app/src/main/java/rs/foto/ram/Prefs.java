@@ -18,6 +18,7 @@ final class Prefs {
     }
 
     int order() { return p.getInt("order", Playlist.RANDOM); }
+    boolean cyrillic() { return p.getInt("script", 0) == 1; }
     int style() { return p.getInt("style", FADE); }
     int seconds() { return p.getInt("seconds", 10); }
 

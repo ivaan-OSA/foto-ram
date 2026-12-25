@@ -15,7 +15,7 @@ final class Store extends SQLiteOpenHelper {
         int shown;
         long taken;
         double lat = Double.NaN, lon = Double.NaN;
-        String place;      // null: još nije traženo
+        Place place;       // null: još nije traženo
         boolean indexed;   // podaci su već pročitani iz slike
 
         boolean hasLocation() {
@@ -31,13 +31,13 @@ final class Store extends SQLiteOpenHelper {
     }
 
     private Store(Context c) {
-        super(c, "foto.db", null, 2);
+        super(c, "foto.db", null, 3);
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, shown INTEGER NOT NULL DEFAULT 0, taken INTEGER NOT NULL DEFAULT 0,"
-                + " lat REAL, lon REAL, place TEXT, indexed INTEGER NOT NULL DEFAULT 0)");
+                + " lat REAL, lon REAL, place TEXT, place_cyr TEXT, indexed INTEGER NOT NULL DEFAULT 0)");
     }
 
     @Override
@@ -46,13 +46,16 @@ final class Store extends SQLiteOpenHelper {
         db.execSQL("DROP TABLE IF EXISTS picks");
         db.execSQL("DROP TABLE IF EXISTS smb");
         db.execSQL("DELETE FROM meta WHERE k NOT LIKE 'g:%'");
+        // do 1.2 su i strana mesta bila prevedena, pa se nazivi traže ponovo
+        db.execSQL("ALTER TABLE meta ADD COLUMN place_cyr TEXT");
+        db.execSQL("UPDATE meta SET place=NULL");
     }
 
     // ---- podaci o slikama ----
 
     Map<String, Meta> allMeta() {
         Map<String, Meta> out = new HashMap<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT k,shown,taken,lat,lon,place,indexed FROM meta", null)) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT k,shown,taken,lat,lon,place,indexed,place_cyr FROM meta", null)) {
             while (c.moveToNext()) out.put(c.getString(0), read(c));
         }
         return out;
@@ -60,7 +63,7 @@ final class Store extends SQLiteOpenHelper {
 
     Meta meta(String key) {
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT k,shown,taken,lat,lon,place,indexed FROM meta WHERE k=?", new String[]{key})) {
+                "SELECT k,shown,taken,lat,lon,place,indexed,place_cyr FROM meta WHERE k=?", new String[]{key})) {
             return c.moveToNext() ? read(c) : new Meta();
         }
     }
@@ -71,7 +74,7 @@ final class Store extends SQLiteOpenHelper {
         m.taken = c.getLong(2);
         if (!c.isNull(3)) m.lat = c.getDouble(3);
         if (!c.isNull(4)) m.lon = c.getDouble(4);
-        m.place = c.getString(5);
+        if (!c.isNull(5) && !c.isNull(7)) m.place = new Place(c.getString(5), c.getString(7));
         m.indexed = c.getInt(6) != 0;
         return m;
     }
@@ -97,10 +100,11 @@ final class Store extends SQLiteOpenHelper {
         getWritableDatabase().update("meta", v, "k=?", new String[]{key});
     }
 
-    void savePlace(String key, String place) {
+    void savePlace(String key, Place place) {
         ensure(key);
         ContentValues v = new ContentValues();
-        v.put("place", place);
+        v.put("place", place.latin);
+        v.put("place_cyr", place.cyrillic);
         getWritableDatabase().update("meta", v, "k=?", new String[]{key});
     }
 }

@@ -66,6 +66,7 @@ public final class MainActivity extends Activity {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        view.setCyrillic(prefs.cyrillic());
         view.setMessage("Učitavam slike…");
     }
 
@@ -75,6 +76,7 @@ public final class MainActivity extends Activity {
         active = true;
         playlist.setOrder(prefs.order());
         view.setStyle(prefs.style());
+        view.setCyrillic(prefs.cyrillic());
         if (!Sources.canReadGallery(this) && !asked) {
             asked = true;
             requestPermissions(Sources.galleryPermissions(), 1);
@@ -296,23 +298,25 @@ public final class MainActivity extends Activity {
             f.delete();
         }
         if (m.taken != 0) item.taken = m.taken;
-        String place = m.place;
+        Place place = m.place;
         if (place == null && m.hasLocation()) {
-            place = findPlace(m.lat, m.lon);
-            if (place != null) store.savePlace(item.key, place);
+            place = findPlace(item.key, m.lat, m.lon);
         }
         float angle = (2 + rnd.nextFloat() * 5) * (rnd.nextBoolean() ? 1 : -1);
-        return new Slide(item, image, Images.blur(image), Images.formatTime(item.taken), place == null ? "" : place,
+        return new Slide(item, image, Images.blur(image), Images.formatTime(item.taken), place,
                 angle, rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1);
     }
 
-    /** Traženje mesta ne sme da zadrži sliku duže od 4 sekunde. */
-    private String findPlace(double lat, double lon) throws InterruptedException {
-        Future<String> f = geocoder.submit(() -> Images.place(this, lat, lon));
+    /** Traženje mesta ne zadržava sliku duže od 4 sekunde; ako naziv stigne kasnije, čeka sledeći prikaz. */
+    private Place findPlace(String key, double lat, double lon) throws InterruptedException {
+        Future<Place> f = geocoder.submit(() -> {
+            Place p = Place.find(this, lat, lon);
+            if (p != null) Store.get(this).savePlace(key, p);
+            return p;
+        });
         try {
             return f.get(4, TimeUnit.SECONDS);
         } catch (TimeoutException | ExecutionException e) {
-            f.cancel(true);
             return null;
         }
     }
